@@ -1,58 +1,31 @@
-# Salesforce DX Project
+# VWFS Salesforce Tech Assessment
 
-Salesforce DX is a development approach that brings source-driven development, team collaboration, and continuous integration to the Salesforce Platform. Instead of working directly in an org through a web browser, you work with metadata as source files in a local DX project, track changes in version control, and deploy through automated processes.
+Simple LWC (`hierarchyViewer`) and Apex controller (`HierarchyController`) on an `Object_A__c` Lightning Record Page to show `Object_B__c` and `Object_C__c` records in one table, with status filter, sorting by Name and Date, and a Load More button.
 
-This project template gets you started with the tools and structure you need to build Salesforce applications using source control, scratch orgs, and the Salesforce CLI.
+- A dedicated Lightning app named **VWFS Tech Assign** was created for easy access to the custom objects and record pages.
 
-## Prerequisites
+## How to deploy and test
+- Metadata was deployed and retrieved from VS Code using the Salesforce Extension Pack against a connected Developer Edition Org.
+- Run Apex unit tests from **Setup → Developer Console → Run Test** (or VS Code Test sidebar) selecting `HierarchyControllerTest`.
+- Manual verification: open the **VWFS Tech Assign** app, go to an `Object_A__c` record page, and verify status filtering, sorting (`Name` / `CreatedDate`), and **Load More**.
 
-Before you start, make sure you have:
+## Key architecture decisions
+- Kept the data model as requested: Object_B__c has a Lookup to Object_A__c, and Object_C__c has a Lookup to Object_B__c (used Lookup instead of Master-Detail to avoid parent record locking, accidental cascade deletes, and coupled sharing/ownership at high volume).
+- Used with sharing and WITH SECURITY_ENFORCED in Apex.
+- Used a single DTO (HierarchyRow) so B and C records can be shown together in one table with their type, parent, status, and date.
+- Used CreatedDate for sorting and cursoring.
 
-- **Salesforce CLI** - Download from [developer.salesforce.com/tools/salesforcecli](https://developer.salesforce.com/tools/salesforcecli). See [Install Salesforce CLI](https://developer.salesforce.com/docs/atlas.en-us.sfdx_setup.meta/sfdx_setup/sfdx_setup_install_cli.htm) for details.
-- **VS Code with Salesforce Extension Pack** - See [Installation Instructions](https://developer.salesforce.com/docs/platform/sfvscode-extensions/guide/install.html) for details. Includes the Agentforce Vibes extension.
-- **A development org** - Sign up for a free Developer Edition org [here](https://developer.salesforce.com/signup).
-- **Dev Hub enabled** (optional, required to create scratch orgs) - You can enable Dev Hub in your development org under Setup > Dev Hub.  See [Provide Developers Access to Salesforce DX Tools](https://developer.salesforce.com/docs/atlas.en-us.sfdx_dev.meta/sfdx_dev/sfdx_setup_dx_tools.htm).
+## Pagination and Load More
+- HierarchyController uses cursor-based (keyset) pagination instead of OFFSET to avoid the 2,000-row offset limit and help with Large Data Volumes:
+    - Composite cursor (CreatedDate, Id): Orders records by CreatedDate and uses Id as a tie-breaker when two records have the same timestamp, which helps avoid duplicates or skipped rows.
+    - Lookahead limit (pageSize + 1): Fetches one extra record to check if there is more data, avoiding a separate COUNT() query.
+    - LWC state: Calls Apex imperatively, appends new rows on Load More (with a basic ID check), and resets the cursor when filter or sort changes.
 
-## Project Structure
-
-Your DX project follows this structure:
-
-- **`force-app/main/default/`** - Your metadata source files live in this default package directory. You can configure additional package directories in the `sfdx-project.json` file.
-- **`config/`** - Scratch org definitions and project settings
-- **`scripts/`** - Automation scripts for common tasks
-- **`sfdx-project.json`** - Project manifest that defines package directories, namespace, API version, and other project-level settings
-
-See [Salesforce DX Project Configuration](https://developer.salesforce.com/docs/atlas.en-us.sfdx_dev.meta/sfdx_dev/sfdx_dev_ws_config.htm).
-
-## Get Started
-
-Ready to start developing? The [Get Started with Salesforce DX](https://developer.salesforce.com/docs/atlas.en-us.sfdx_dev.meta/sfdx_dev/sfdx_dev_get_started_dx.htm) guide walks you through your first project, from creating a scratch org to creating a simple Apex class or LWC to deploying your code to a sandbox.
-
-## Common Salesforce CLI Commands
-
-Here are common CLI commands that you'll use the most:
-
-- `sf org login web`: Authorize an org
-- `sf org open`: Open your org in a browser
-- `sf org create scratch`: Create a scratch org
-- `sf project deploy start`: Deploy metadata to your org
-- `sf project retrieve start`: Retrieve metadata from your org
-- `sf template generate <artifact>`: Scaffold new components, such as Apex classes and triggers, LWC components, Lightning apps, and more
-- `sf apex <command>`: Run Apex tests, run anonymous Apex blocks, and view logs
-- `sf data <command>`: Work with test data
-- `sf alias <command>`: Manage org aliases
-- `sf config <command>`: Configure CLI settings
-
-## Use Agentforce Vibes to Build Lightning Apps
-
-Transform your ideas into custom Lightning apps that extend CRM workflows directly in Lightning Experience. Through natural conversations with Agentforce Vibes, implement custom objects and fields, complex business logic, and dynamic UI components. See [Build a Lightning App Using Agentforce Vibes](https://developer.salesforce.com/docs/platform/einstein-for-devs/guide/lexapp-overview.html).
-
-## Additional Resources
-
-- [Agentforce Vibes Developer Guide](https://developer.salesforce.com/docs/platform/einstein-for-devs/guide/einstein-overview.html)
-- [Salesforce CLI Installation Guide](https://developer.salesforce.com/docs/atlas.en-us.sfdx_setup.meta/sfdx_setup/sfdx_setup_intro.htm)
-- [Salesforce DX Developer Guide](https://developer.salesforce.com/docs/atlas.en-us.sfdx_dev.meta/sfdx_dev/)
-- [Salesforce CLI Command Reference](https://developer.salesforce.com/docs/atlas.en-us.sfdx_cli_reference.meta/sfdx_cli_reference/)
-- [Salesforce CLI Plugin Development Guide](https://developer.salesforce.com/docs/platform/salesforce-cli-plugin/guide/conceptual-overview.html)
-- [Salesforce VS Code Extensions Documentation](https://developer.salesforce.com/tools/vscode/)
-
+## Trade-offs and limitations
+- Merged B + C sorting: Because B and C are queried separately and combined in Apex, sorting and cursoring on the merged list are done in memory rather than in one SQL query.
+- Real Large Data Volumes option: If one Object A had 20,000+ Object B and 100,000+ Object C records, querying C through B can get slow. In a real project, I would consider:
+- Adding an Object_A__c Lookup on Object_C__c (keeping Object_B__c as the main parent).
+- Using a Before-Save Flow on Object_C__c (create and update) to copy Object_A__c from Object_B__c.
+- Querying Object_C__c directly by Object_A__c.
+- Pro: Faster queries on an indexed lookup.
+- Con: Extra field and Flow to maintain, plus syncing C records if B changes its parent A.

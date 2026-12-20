@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Package xmlns="http://soap.sforce.com/2006/04/metadata">
+	<types>
+		<members>HierarchyController</members>
+		<members>HierarchyControllerTest</members>
+		<name>ApexClass</name>
+	</types>
+	<types>
+		<members>Object_A__c.Description__c</members>
+		<members>Object_B__c.Object_A__c</members>
+		<members>Object_B__c.Status__c</members>
+		<members>Object_C__c.Object_B__c</members>
+		<members>Object_C__c.Status__c</members>
+		<name>CustomField</name>
+	</types>
+	<types>
+		<members>Object_A__c</members>
+		<members>Object_B__c</members>
+		<members>Object_C__c</members>
+		<name>CustomObject</name>
+	</types>
+	<types>
+		<members>Object_A_Record_Page</members>
+		<members>Object_B_Record_Page</members>
+		<members>Object_C_Record_Page</members>
+		<name>FlexiPage</name>
+	</types>
+	<types>
+		<members>*</members>
+		<name>GlobalValueSet</name>
+	</types>
+	<types>
+		<members>Object_A__c-Object A Layout</members>
+		<members>Object_B__c-Object B Layout</members>
+		<members>Object_C__c-Object C Layout</members>
+		<name>Layout</name>
+	</types>
+	<types>
+		<members>hierarchyViewer</members>
+		<name>LightningComponentBundle</name>
+	</types>
+	<version>68.0</version>
+</Package>

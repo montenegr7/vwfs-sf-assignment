@@ -1,0 +1,52 @@
+<template>
+    <lightning-card title="Hierarchy Explorer (Object B & C)" icon-name="standard:hierarchy">
+        <div class="slds-p-around_medium">
+            <div class="slds-grid slds-gutters slds-m-bottom_small slds-wrap">
+                <div class="slds-col slds-size_1-of-1 slds-medium-size_4-of-12">
+                    <lightning-combobox
+                        name="statusFilter"
+                        label="Filter by Status"
+                        value={selectedStatus}
+                        options={statusOptions}
+                        onchange={handleStatusChange}>
+                    </lightning-combobox>
+                </div>
+            </div>
+
+            <template if:true={errorMessage}>
+                <div class="slds-text-color_error slds-m-bottom_small">
+                    {errorMessage}
+                </div>
+            </template>
+
+            <lightning-datatable
+                key-field="recordId"
+                data={records}
+                columns={columns}
+                sorted-by={sortedBy}
+                sorted-direction={sortDirection}
+                onsort={handleSort}
+                hide-checkbox-column>
+            </lightning-datatable>
+
+            <div class="slds-m-top_medium slds-grid slds-grid_align-spread slds-grid_vertical-align-center">
+                <span class="slds-text-body_small slds-text-color_weak">
+                    Showing {records.length} records
+                </span>
+
+                <lightning-button
+                    label="Load More"
+                    variant="brand"
+                    onclick={handleLoadMore}
+                    disabled={isLoadMoreDisabled}>
+                </lightning-button>
+            </div>
+
+            <template if:true={isLoading}>
+                <div class="slds-m-top_small">
+                    <lightning-spinner alternative-text="Loading" size="small"></lightning-spinner>
+                </div>
+            </template>
+        </div>
+    </lightning-card>
+</template>
