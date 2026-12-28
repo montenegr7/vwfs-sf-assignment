@@ -2,26 +2,87 @@
 private class HierarchyControllerTest {
 
     @TestSetup
-    static void setupData() {
+    static void setupTestData() {
         Object_A__c parentA = new Object_A__c(Name = 'Parent A');
-        insert parentA;
+        Object_A__c otherParent = new Object_A__c(Name = 'Other Parent');
+        insert new List<Object_A__c>{ parentA, otherParent };
 
-        Object_B__c childB1 = new Object_B__c(Name = 'Child B1', Object_A__c = parentA.Id);
-        Object_B__c childB2 = new Object_B__c(Name = 'Child B2', Object_A__c = parentA.Id);
-        insert new List<Object_B__c>{ childB1, childB2 };
+        List<Object_B__c> bRecords = new List<Object_B__c>{
+            new Object_B__c(Name = 'Bravo B', Status__c = 'New', Object_A__c = parentA.Id),
+            new Object_B__c(Name = 'Alpha B', Status__c = 'Cancelled', Object_A__c = parentA.Id),
+            new Object_B__c(Name = 'Charlie B', Status__c = 'In Progress', Object_A__c = parentA.Id),
+            new Object_B__c(Name = 'Unrelated B', Status__c = 'New', Object_A__c = otherParent.Id)
+        };
+        insert bRecords;
 
-        List<Object_C__c> grandchildren = new List<Object_C__c>();
-        for (Integer i = 1; i <= 3; i++) {
-            grandchildren.add(new Object_C__c(Name = 'Leaf B1-' + i, Object_B__c = childB1.Id));
-        }
-        for (Integer i = 1; i <= 2; i++) {
-            grandchildren.add(new Object_C__c(Name = 'Leaf B2-' + i, Object_B__c = childB2.Id));
-        }
-        insert grandchildren;
+        List<Object_C__c> cRecords = new List<Object_C__c>{
+            new Object_C__c(Name = 'Delta C', Status__c = 'New', Object_B__c = bRecords[0].Id),
+            new Object_C__c(Name = 'Echo C', Status__c = 'Completed', Object_B__c = bRecords[0].Id),
+            new Object_C__c(Name = 'Foxtrot C', Status__c = 'In Progress', Object_B__c = bRecords[2].Id)
+        };
+        insert cRecords;
     }
 
     @IsTest
-    static void testPaginationByNameWithCompositeCursor() {
+    static void testGetHierarchyRecords_FilterNewAndPaginateCreatedDateAsc() {
+        Object_A__c parentA = [SELECT Id FROM Object_A__c WHERE Name = 'Parent A' LIMIT 1];
+
+        Test.startTest();
+        HierarchyController.PageResult page1 = HierarchyController.getHierarchyRecords(
+            parentA.Id,
+            'New',
+            'CreatedDate',
+            'ASC',
+            1,
+            null,
+            null,
+            null
+        );
+        HierarchyController.PageResult page2 = HierarchyController.getHierarchyRecords(
+            parentA.Id,
+            'New',
+            'CreatedDate',
+            'ASC',
+            1,
+            page1.nextCursorCreatedDate,
+            page1.nextCursorSortValue,
+            page1.nextCursorId
+        );
+        HierarchyController.PageResult page3 = HierarchyController.getHierarchyRecords(
+            parentA.Id,
+            'New',
+            'CreatedDate',
+            'ASC',
+            1,
+            page2.nextCursorCreatedDate,
+            page2.nextCursorSortValue,
+            page2.nextCursorId
+        );
+        Test.stopTest();
+
+        System.assertEquals(1, page1.records.size(), 'Page 1 should have 1 record');
+        System.assertEquals(true, page1.hasMore, 'More New records expected after page 1');
+        System.assertEquals(1, page2.records.size(), 'Page 2 should have 1 record');
+        System.assertEquals(false, page2.hasMore, 'No more New records expected after page 2');
+        System.assertEquals(0, page3.records.size(), 'Page 3 should be empty');
+        System.assertEquals(false, page3.hasMore, 'No more records expected on page 3');
+
+        Set<Id> returnedIds = new Set<Id>();
+        for (HierarchyController.HierarchyRow row : page1.records) {
+            System.assertEquals('New', row.status, 'Only New records should match');
+            System.assertNotEquals('Unrelated B', row.name, 'Records from other parent must not leak');
+            returnedIds.add(row.recordId);
+        }
+        for (HierarchyController.HierarchyRow row : page2.records) {
+            System.assertEquals('New', row.status, 'Only New records should match');
+            System.assertEquals(false, returnedIds.contains(row.recordId), 'Duplicate record across pages');
+            returnedIds.add(row.recordId);
+        }
+        System.assertEquals(2, returnedIds.size(), 'Expected 1 B + 1 C with Status__c = New');
+    }
+
+    @IsTest
+    static void testGetHierarchyRecords_AllStatusAndSortByNameDescWithCursor() {
         Object_A__c parentA = [SELECT Id FROM Object_A__c WHERE Name = 'Parent A' LIMIT 1];
 
         Test.startTest();
@@ -29,88 +90,156 @@ private class HierarchyControllerTest {
             parentA.Id,
             'ALL',
             'Name',
-            'ASC',
+            'DESC',
             3,
+            null,
             null,
             null
         );
-
         HierarchyController.PageResult page2 = HierarchyController.getHierarchyRecords(
             parentA.Id,
             'ALL',
             'Name',
-            'ASC',
+            'DESC',
             3,
             page1.nextCursorCreatedDate,
+            page1.nextCursorSortValue,
             page1.nextCursorId
-        );
-
-        HierarchyController.PageResult page3 = HierarchyController.getHierarchyRecords(
-            parentA.Id,
-            'ALL',
-            'Name',
-            'ASC',
-            3,
-            page2.nextCursorCreatedDate,
-            page2.nextCursorId
         );
         Test.stopTest();
 
-        System.assertEquals(3, page1.records.size(), 'First page should respect pageSize');
-        System.assertEquals(true, page1.hasMore, 'More records should exist after page 1');
-        System.assertNotEquals(null, page1.nextCursorCreatedDate, 'Cursor CreatedDate should be populated');
-        System.assertNotEquals(null, page1.nextCursorId, 'Cursor Id should be populated');
+        System.assertEquals(3, page1.records.size(), 'Page 1 should have 3 records');
+        System.assertEquals(true, page1.hasMore, 'More records expected for DESC Name sort');
+        System.assertEquals(3, page2.records.size(), 'Page 2 should have remaining 3 records');
+        System.assertEquals(false, page2.hasMore, 'No more records after page 2');
 
-        System.assertEquals(3, page2.records.size(), 'Second page should contain 3 records');
-        System.assertEquals(true, page2.hasMore, 'More records should exist after page 2');
-        System.assertNotEquals(page1.records[0].recordId, page2.records[0].recordId, 'Pages must not overlap');
-
-        System.assertEquals(1, page3.records.size(), 'Third page should contain the remaining record');
-        System.assertEquals(false, page3.hasMore, 'No records should remain after page 3');
+        System.assert(
+            page1.records[page1.records.size() - 1].name.toLowerCase()
+                >= page2.records[0].name.toLowerCase(),
+            'DESC Name cursor must keep descending order across pages'
+        );
     }
 
     @IsTest
-    static void testFilterByObjectAAndSorting() {
+    static void testGetHierarchyRecords_InProgressAndCompletedFilters() {
         Object_A__c parentA = [SELECT Id FROM Object_A__c WHERE Name = 'Parent A' LIMIT 1];
 
         Test.startTest();
-        HierarchyController.PageResult ascResult = HierarchyController.getHierarchyRecords(
+        HierarchyController.PageResult inProgressRes = HierarchyController.getHierarchyRecords(
             parentA.Id,
+            'In Progress',
+            'CreatedDate',
+            'DESC',
+            25,
             null,
-            'Name',
-            'ASC',
-            50,
             null,
             null
         );
-        HierarchyController.PageResult descResult = HierarchyController.getHierarchyRecords(
+        HierarchyController.PageResult completedRes = HierarchyController.getHierarchyRecords(
             parentA.Id,
-            'ALL',
+            'Completed',
             'CreatedDate',
-            'DESC',
-            50,
+            'ASC',
+            25,
+            null,
             null,
             null
         );
         Test.stopTest();
 
-        System.assertEquals(7, ascResult.records.size(), 'Should return all B and C records under A');
-        System.assertEquals(false, ascResult.hasMore, 'All records fit in a single page');
-        System.assertEquals(7, descResult.records.size(), 'DESC sort should keep full hierarchy count');
+        System.assertEquals(2, inProgressRes.records.size(), 'Expected 1 B + 1 C in In Progress');
     }
 
     @IsTest
-    static void testMissingObjectAIdThrowsAuraHandledException() {
-        Boolean exceptionThrown = false;
+    static void testGetHierarchyRecords_DefaultPageSizeWhenNullOrZero() {
+        Object_A__c parentA = [SELECT Id FROM Object_A__c WHERE Name = 'Parent A' LIMIT 1];
 
         Test.startTest();
+        HierarchyController.PageResult result = HierarchyController.getHierarchyRecords(
+            parentA.Id,
+            null,
+            null,
+            'ASC',
+            0,
+            null,
+            null,
+            null
+        );
+        Test.stopTest();
+
+        System.assertEquals(6, result.records.size(), 'Default pageSize (25) should return all 6 rows');
+        System.assertEquals(false, result.hasMore, 'No extra page expected');
+    }
+
+    @IsTest
+    static void testGetHierarchyRecords_EmptyObjectBReturnsEmptyPage() {
+        Object_A__c emptyParent = new Object_A__c(Name = 'Empty Parent');
+        insert emptyParent;
+
+        Test.startTest();
+        HierarchyController.PageResult result = HierarchyController.getHierarchyRecords(
+            emptyParent.Id,
+            'Cancelled',
+            'CreatedDate',
+            'ASC',
+            10,
+            null,
+            null,
+            null
+        );
+        Test.stopTest();
+
+        System.assertEquals(0, result.records.size(), 'Expected empty records list');
+        System.assertEquals(false, result.hasMore, 'hasMore should be false');
+        System.assertEquals(null, result.nextCursorId, 'nextCursorId should be null');
+    }
+
+    @IsTest
+    static void testGetHierarchyRecords_InvalidCursorThrowsAuraHandledException() {
+        Object_A__c parentA = [SELECT Id FROM Object_A__c WHERE Name = 'Parent A' LIMIT 1];
+        Id sampleBId = [SELECT Id FROM Object_B__c LIMIT 1].Id;
+
+        Boolean threw = false;
+        Test.startTest();
         try {
-            HierarchyController.getHierarchyRecords(null, 'ALL', 'Name', 'ASC', 10, null, null);
+            HierarchyController.getHierarchyRecords(
+                parentA.Id,
+                'ALL',
+                'CreatedDate',
+                'ASC',
+                10,
+                'invalid-iso-datetime',
+                null,
+                sampleBId
+            );
         } catch (AuraHandledException ex) {
-            exceptionThrown = true;
+            threw = true;
         }
         Test.stopTest();
 
-        System.assertEquals(true, exceptionThrown, 'Null Object A Id must throw AuraHandledException');
+        System.assertEquals(true, threw, 'Expected AuraHandledException on invalid cursor date');
+    }
+
+    @IsTest
+    static void testGetHierarchyRecords_NullObjectAIdThrowsAuraHandledException() {
+        Boolean threw = false;
+        Test.startTest();
+        try {
+            HierarchyController.getHierarchyRecords(
+                null,
+                'ALL',
+                'CreatedDate',
+                'ASC',
+                10,
+                null,
+                null,
+                null
+            );
+        } catch (AuraHandledException ex) {
+            threw = true;
+        }
+        Test.stopTest();
+
+        System.assertEquals(true, threw, 'Expected AuraHandledException when objectAId is null');
     }
 }
