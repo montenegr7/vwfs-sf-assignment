@@ -29,3 +29,26 @@ Simple LWC (`hierarchyViewer`) and Apex controller (`HierarchyController`) on an
 - Querying Object_C__c directly by Object_A__c.
 - Pro: Faster queries on an indexed lookup.
 - Con: Extra field and Flow to maintain, plus syncing C records if B changes its parent A.
+
+## Review changes (`refactor/hierarchy-ldv-improvements`)
+
+- **`Status__c` filtering:**
+  - Before: Fetched all records and filtered in memory (`if (... != statusFilter) continue`).
+  - After: Pushed to the `WHERE` clause when active.
+  - Impact: Fewer SOQL rows read, lower heap usage, and avoids querying `Object_C__c` children for discarded `Object_B__c` records.
+- **Pagination caching:**
+  - Before: `@AuraEnabled(cacheable=true)`.
+  - After: `@AuraEnabled` (imperative, uncached).
+  - Impact: Prevents stale data and misaligned page boundaries during pagination.
+- **Sorting:**
+  - Before: Manual insertion sort.
+  - After: `Comparable` + `unified.sort()` + `ORDER BY` in SOQL.
+  - Impact: Lower CPU time and cleaner, shorter code.
+- **Read cap:**
+  - Before: No `LIMIT`.
+  - After: Defensive `LIMIT :queryLimit`.
+  - Impact: Reduces the risk of hitting synchronous governor limits in a single call.
+- **Pagination cursor:**
+  - Before: Tied only to `CreatedDate` + `Id`.
+  - After: Aligned with the active sort key (`Name` + `Id` or `CreatedDate` + `Id`).
+  - Impact: Prevents duplicate or skipped records when sorting by `Name`.
