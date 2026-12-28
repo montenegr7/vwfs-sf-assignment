@@ -1,5 +1,7 @@
 # VWFS Salesforce Tech Assessment
 
+**Review note:** `main` preserves the original submission delivered within the initial weekend deadline. A subsequent review pass (validated against the Developer Org) is isolated in `refactor/hierarchy-ldv-improvements`.
+
 Simple LWC (`hierarchyViewer`) and Apex controller (`HierarchyController`) on an `Object_A__c` Lightning Record Page to show `Object_B__c` and `Object_C__c` records in one table, with status filter, sorting by Name and Date, and a Load More button.
 
 - A dedicated Lightning app named **VWFS Tech Assign** was created for easy access to the custom objects and record pages.
